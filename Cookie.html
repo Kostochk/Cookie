@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<title>Менеджер кольорів</title>
+
+<style>
+body{
+  font-family: Arial, sans-serif;
+  background:#f4f6fb;
+  margin:0;
+  padding:20px;
+}
+
+.app{
+  max-width:900px;
+  margin:auto;
+}
+
+.panel{
+  background:#fff;
+  padding:14px;
+  border-radius:10px;
+  box-shadow:0 4px 14px rgba(0,0,0,.06);
+  margin-bottom:16px;
+}
+
+.row{
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap;
+}
+
+input,select{
+  padding:8px;
+  border:1px solid #ccc;
+  border-radius:6px;
+}
+
+button{
+  padding:8px 12px;
+  border:none;
+  border-radius:6px;
+  background:#3b82f6;
+  color:white;
+  cursor:pointer;
+}
+
+button.alt{
+  background:#ddd;
+  color:#111;
+}
+
+.error{
+  color:#c10000;
+  font-size:12px;
+}
+
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(160px,1fr));
+  gap:10px;
+}
+
+.item{
+  display:flex;
+  gap:8px;
+  align-items:center;
+  border:1px solid #e3e3e3;
+  padding:8px;
+  border-radius:8px;
+}
+
+.box{
+  width:44px;
+  height:44px;
+  border-radius:6px;
+  border:1px solid rgba(0,0,0,.1);
+}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+
+<div class="panel">
+
+<h3>Додати колір</h3>
+
+<div class="row">
+  <input id="title" placeholder="Назва">
+  <select id="mode">
+    <option>HEX</option>
+    <option>RGB</option>
+    <option>RGBA</option>
+  </select>
+  <input id="value" placeholder="Код">
+  <button id="add">Додати</button>
+</div>
+
+<div id="err" class="error"></div>
+
+<div style="margin-top:8px">
+  <button id="wipe" class="alt">Очистити</button>
+  <button id="dump" class="alt">Експорт</button>
+</div>
+
+</div>
+
+
+<div class="panel">
+
+<h3>Палітра</h3>
+<div id="list" class="grid"></div>
+
+</div>
+
+</div>
+
+
+<script>
+
+/* ========= Налаштування ========= */
+
+const KEY = 'palette_storage_v2';
+
+
+/* ========= Робота з localStorage ========= */
+
+const storage = {
+  get(){
+    return JSON.parse(localStorage.getItem(KEY) || '[]');
+  },
+  set(data){
+    localStorage.setItem(KEY, JSON.stringify(data));
+  },
+  clear(){
+    localStorage.removeItem(KEY);
+  }
+};
+
+
+/* ========= Перевірки ========= */
+
+function onlyLetters(t){
+  return /^[\p{L}]+$/u.test(t);
+}
+
+function checkHEX(v){
+  return /^#[0-9A-Fa-f]{6}$/.test(v);
+}
+
+function checkRGB(v){
+  const p=v.split(',');
+  return p.length===3 && p.every(x=>+x>=0 && +x<=255);
+}
+
+function checkRGBA(v){
+  const p=v.split(',');
+  if(p.length!==4) return false;
+  return +p[3]>=0 && +p[3]<=1 && checkRGB(p.slice(0,3).join(','));
+}
+
+
+/* ========= Відображення ========= */
+
+const listEl = document.getElementById('list');
+
+function paint(){
+  listEl.innerHTML='';
+
+  const arr = storage.get();
+
+  if(!arr.length){
+    listEl.textContent='Порожньо';
+    return;
+  }
+
+  arr.forEach((c,i)=>{
+    const card=document.createElement('div');
+    card.className='item';
+
+    const box=document.createElement('div');
+    box.className='box';
+
+    if(c.type==='HEX') box.style.background=c.code;
+    if(c.type==='RGB') box.style.background=`rgb(${c.code})`;
+    if(c.type==='RGBA') box.style.background=`rgba(${c.code})`;
+
+    const text=document.createElement('div');
+    text.innerHTML=`<b>${c.name}</b><br>${c.type}: ${c.code}`;
+
+    const del=document.createElement('button');
+    del.textContent='✕';
+    del.onclick=()=>{
+      const arr=storage.get();
+      arr.splice(i,1);
+      storage.set(arr);
+      paint();
+    };
+
+    card.append(box,text,del);
+    listEl.appendChild(card);
+  });
+}
+
+
+/* ========= Додавання ========= */
+
+const err=document.getElementById('err');
+
+add.onclick=()=>{
+  err.textContent='';
+
+  const name=title.value.trim();
+  const type=mode.value;
+  const code=value.value.trim();
+
+  if(!name || !onlyLetters(name)){
+    err.textContent='Назва тільки з літер';
+    return;
+  }
+
+  let ok=false;
+
+  if(type==='HEX') ok=checkHEX(code);
+  if(type==='RGB') ok=checkRGB(code);
+  if(type==='RGBA') ok=checkRGBA(code);
+
+  if(!ok){
+    err.textContent='Невірний код';
+    return;
+  }
+
+  const arr=storage.get();
+
+  if(arr.some(x=>x.name.toLowerCase()===name.toLowerCase())){
+    err.textContent='Такий колір вже є';
+    return;
+  }
+
+  arr.push({name,type,code});
+  storage.set(arr);
+
+  title.value='';
+  value.value='';
+
+  paint();
+};
+
+
+/* ========= Кнопки ========= */
+
+wipe.onclick=()=>{
+  if(confirm('Видалити все?')){
+    storage.clear();
+    paint();
+  }
+};
+
+dump.onclick=()=>{
+  const data=JSON.stringify(storage.get(),null,2);
+  const blob=new Blob([data]);
+  const url=URL.createObjectURL(blob);
+
+  const a=document.createElement('a');
+  a.href=url;
+  a.download='palette.json';
+  a.click();
+
+  URL.revokeObjectURL(url);
+};
+
+
+/* ========= Старт ========= */
+
+paint();
+
+</script>
+
+</body>
+</html>
